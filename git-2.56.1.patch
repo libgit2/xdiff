@@ -1,0 +1,756 @@
+diff --git b/git-xdiff.h b/git-xdiff.h
+new file mode 100644
+index 0000000..41357b7
+--- /dev/null
++++ b/git-xdiff.h
+@@ -0,0 +1,216 @@
++/*
++ * This file provides the necessary indirection between xdiff and
++ * the calling application. Callers can use this file to avoid modifying
++ * xdiff itself with application-specific code, while still using their
++ * bespoke runtime. For example: callers may wish to use a specific
++ * `malloc` function, and can do so by defining `xdl_malloc` in this
++ * file.
++ */
++
++#ifndef __GIT_XDIFF_H__
++#define __GIT_XDIFF_H__
++
++#include <ctype.h>
++#include <limits.h>
++#include <stdlib.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <string.h>
++#include <stdbool.h>
++#include <stddef.h>
++
++/* Work around C90-conformance issues */
++#if !defined(__STDC_VERSION__) || (__STDC_VERSION__ < 199901L)
++# if defined(_MSC_VER)
++#  define inline __inline
++# elif defined(__GNUC__)
++#  define inline __inline__
++# else
++#  define inline
++# endif
++#endif
++
++#if defined(__GNUC__) && defined(__GNUC_MINOR__) && \
++    ((__GNUC__ << 16) + __GNUC_MINOR__ >= (4 << 16) + 5)
++# define XDL_UNUSED __attribute__((unused)) \
++	__attribute__((deprecated ("parameter declared as UNUSED")))
++#elif defined(__GNUC__)
++# define XDL_UNUSED __attribute__((unused)) \
++	__attribute__((deprecated))
++#else
++# define XDL_UNUSED
++#endif
++
++#define xdl_malloc(x) malloc(x)
++#define xdl_calloc(n, sz) calloc(n, sz)
++#define xdl_free(ptr) free(ptr)
++#define xdl_realloc(ptr, x) realloc(ptr, x)
++
++#define XDL_BUG(n, ...) do { fprintf(stderr, "fatal: " __VA_ARGS__); return n; } while(0)
++
++static inline bool xdl_signed_add_overflows(long a, long b)
++{
++    return (((b) > 0 && (a) > (LONG_MAX - (b))) ||
++            ((b) < 0 && (a) < (LONG_MAX - (b))));
++}
++
++static inline bool xdl_st_add_overflow(size_t a, size_t b, size_t *out)
++{
++    if (((b) > 0 && (a) > (SIZE_MAX - (b))))
++        return true;
++
++    *out = a + b;
++    return false;
++}
++
++#define xdl_st_add3_overflow(a, b, c, out) \
++    xdl_st_add_overflow((a), (b), (out)) || \
++    xdl_st_add_overflow(*(out), (c), (out))
++
++#define xdl_st_add4_overflow(a, b, c, d, out) \
++    xdl_st_add3_overflow((a), (b), (c), (out)) || \
++    xdl_st_add_overflow(*(out), (d), (out))
++
++#define xdl_st_add5_overflow(a, b, c, d, e, out) \
++    xdl_st_add4_overflow((a), (b), (c), (d), (out)) || \
++    xdl_st_add_overflow(*(out), (e), (out))
++
++#if defined(_MSC_VER) && !defined(XDL_REGEX)
++
++# define xdl_regex_t void *
++# define xdl_regmatch_t void *
++
++static inline int xdl_regexec_buf(
++	const xdl_regex_t *preg, const char *buf, size_t size,
++	size_t nmatch, xdl_regmatch_t pmatch[], int eflags)
++{
++    return 15; /* REG_ASSERT */
++}
++
++#else
++# include <regex.h>
++
++# define xdl_regex_t regex_t
++# define xdl_regmatch_t regmatch_t
++
++static inline int xdl_regexec_buf(
++	const xdl_regex_t *preg, const char *buf, size_t size,
++	size_t nmatch, xdl_regmatch_t pmatch[], int eflags)
++{
++    pmatch[0].rm_so = 0;
++    pmatch[0].rm_eo = size;
++
++    return regexec(preg, buf, nmatch, pmatch, eflags | REG_STARTEND);
++}
++
++#endif /* XDL_NO_REGEX */
++
++#endif
++/*
++ * This file provides the necessary indirection between xdiff and
++ * the calling application. Callers can use this file to avoid modifying
++ * xdiff itself with application-specific code, while still using their
++ * bespoke runtime. For example: callers may wish to use a specific
++ * `malloc` function, and can do so by defining `xdl_malloc` in this
++ * file.
++ */
++
++#ifndef __GIT_XDIFF_H__
++#define __GIT_XDIFF_H__
++
++#include <ctype.h>
++#include <limits.h>
++#include <stdlib.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <string.h>
++#include <stdbool.h>
++
++/* Work around C90-conformance issues */
++#if !defined(__STDC_VERSION__) || (__STDC_VERSION__ < 199901L)
++# if defined(_MSC_VER)
++#  define inline __inline
++# elif defined(__GNUC__)
++#  define inline __inline__
++# else
++#  define inline
++# endif
++#endif
++
++#if defined(__GNUC__) && defined(__GNUC_MINOR__) && \
++    ((__GNUC__ << 16) + __GNUC_MINOR__ >= (4 << 16) + 5)
++# define XDL_UNUSED __attribute__((unused)) \
++	__attribute__((deprecated ("parameter declared as UNUSED")))
++#elif defined(__GNUC__)
++# define XDL_UNUSED __attribute__((unused)) \
++	__attribute__((deprecated))
++#else
++# define XDL_UNUSED
++#endif
++
++#define xdl_malloc(x) malloc(x)
++#define xdl_calloc(n, sz) calloc(n, sz)
++#define xdl_free(ptr) free(ptr)
++#define xdl_realloc(ptr, x) realloc(ptr, x)
++
++#define XDL_BUG(n, ...) do { fprintf(stderr, "fatal: " __VA_ARGS__); exit(128); } while(0)
++
++static inline bool xdl_signed_add_overflows(long a, long b)
++{
++    return (((b) > 0 && (a) > (LONG_MAX - (b))) ||
++            ((b) < 0 && (a) < (LONG_MAX - (b))));
++}
++
++static inline bool xdl_st_add_overflow(size_t a, size_t b, size_t *out)
++{
++    if (((b) > 0 && (a) > (SIZE_MAX - (b))) ||
++        ((b) < 0 && (a) < (SIZE_MAX - (b))))
++        return true;
++
++    *out = a + b;
++    return false;
++}
++
++#define xdl_st_add3_overflow(a, b, c, out) \
++    xdl_st_add_overflow((a), (b), (out)) || \
++    xdl_st_add_overflow(*(out), (c), (out))
++
++#define xdl_st_add4_overflow(a, b, c, d, out) \
++    xdl_st_add3_overflow((a), (b), (c), (out)) || \
++    xdl_st_add_overflow(*(out), (d), (out))
++
++#define xdl_st_add5_overflow(a, b, c, d, e, out) \
++    xdl_st_add4_overflow((a), (b), (c), (d), (out)) || \
++    xdl_st_add_overflow(*(out), (e), (out))
++
++#if defined(_MSC_VER) && !defined(XDL_REGEX)
++
++# define xdl_regex_t void *
++# define xdl_regmatch_t void *
++
++static inline int xdl_regexec_buf(
++	const xdl_regex_t *preg, const char *buf, size_t size,
++	size_t nmatch, xdl_regmatch_t pmatch[], int eflags)
++{
++    return 15; /* REG_ASSERT */
++}
++
++#else
++# include <regex.h>
++
++# define xdl_regex_t regex_t
++# define xdl_regmatch_t regmatch_t
++
++static inline int xdl_regexec_buf(
++	const xdl_regex_t *preg, const char *buf, size_t size,
++	size_t nmatch, xdl_regmatch_t pmatch[], int eflags)
++{
++    pmatch[0].rm_so = 0;
++    pmatch[0].rm_eo = size;
++
++    return regexec(preg, buf, nmatch, pmatch, eflags | REG_STARTEND);
++}
++
++#endif /* XDL_NO_REGEX */
++
++#endif
+diff --git a/xdiff.h b/xdiff.h
+index dc37071..616c447 100644
+--- a/xdiff.h
++++ b/xdiff.h
+@@ -27,6 +27,8 @@
+ extern "C" {
+ #endif /* #ifdef __cplusplus */
+ 
++#include "git-xdiff.h"
++
+ /* xpparm_t.flags */
+ #define XDF_NEED_MINIMAL (1 << 0)
+ 
+@@ -82,7 +84,7 @@ typedef struct s_xpparam {
+ 	unsigned long flags;
+ 
+ 	/* -I<regex> */
+-	regex_t **ignore_regex;
++	xdl_regex_t **ignore_regex;
+ 	size_t ignore_regex_nr;
+ 
+ 	/* See Documentation/diff-options.adoc. */
+@@ -119,11 +121,6 @@ typedef struct s_bdiffparam {
+ } bdiffparam_t;
+ 
+ 
+-#define xdl_malloc(x) xmalloc(x)
+-#define xdl_calloc(n, sz) xcalloc(n, sz)
+-#define xdl_free(ptr) free(ptr)
+-#define xdl_realloc(ptr,x) xrealloc(ptr,x)
+-
+ void *xdl_mmfile_first(mmfile_t *mmf, long *size);
+ long xdl_mmfile_size(mmfile_t *mmf);
+ 
+diff --git a/xdiffi.c b/xdiffi.c
+index c5a892f..e94e655 100644
+--- a/xdiffi.c
++++ b/xdiffi.c
+@@ -403,9 +403,10 @@ static int recs_match(xrecord_t *rec1, xrecord_t *rec2)
+  */
+ static int get_indent(xrecord_t *rec)
+ {
++	size_t i;
+ 	int ret = 0;
+ 
+-	for (size_t i = 0; i < rec->size; i++) {
++	for (i = 0; i < rec->size; i++) {
+ 		char c = (char) rec->ptr[i];
+ 
+ 		if (!XDL_ISSPACE(c))
+@@ -827,7 +828,7 @@ int xdl_change_compact(xdfile_t *xdf, xdfile_t *xdfo, long flags) {
+ 			/* Shift the group backward as much as possible: */
+ 			while (!group_slide_up(xdf, &g))
+ 				if (group_previous(xdfo, &go))
+-					BUG("group sync broken sliding up");
++					XDL_BUG(-1, "group sync broken sliding up");
+ 
+ 			/*
+ 			 * This is this highest that this group can be shifted.
+@@ -843,7 +844,7 @@ int xdl_change_compact(xdfile_t *xdf, xdfile_t *xdfo, long flags) {
+ 				if (group_slide_down(xdf, &g))
+ 					break;
+ 				if (group_next(xdfo, &go))
+-					BUG("group sync broken sliding down");
++					XDL_BUG(-1, "group sync broken sliding down");
+ 
+ 				if (go.end > go.start)
+ 					end_matching_other = g.end;
+@@ -869,9 +870,9 @@ int xdl_change_compact(xdfile_t *xdf, xdfile_t *xdfo, long flags) {
+ 			 */
+ 			while (go.end == go.start) {
+ 				if (group_slide_up(xdf, &g))
+-					BUG("match disappeared");
++					XDL_BUG(-1, "match disappeared");
+ 				if (group_previous(xdfo, &go))
+-					BUG("group sync broken sliding to match");
++					XDL_BUG(-1, "group sync broken sliding to match");
+ 			}
+ 		} else if (flags & XDF_INDENT_HEURISTIC) {
+ 			/*
+@@ -912,9 +913,9 @@ int xdl_change_compact(xdfile_t *xdf, xdfile_t *xdfo, long flags) {
+ 
+ 			while (g.end > best_shift) {
+ 				if (group_slide_up(xdf, &g))
+-					BUG("best shift unreached");
++					XDL_BUG(-1, "best shift unreached");
+ 				if (group_previous(xdfo, &go))
+-					BUG("group sync broken sliding to blank line");
++					XDL_BUG(-1, "group sync broken sliding to blank line");
+ 			}
+ 		}
+ 
+@@ -962,11 +963,11 @@ int xdl_change_compact(xdfile_t *xdf, xdfile_t *xdfo, long flags) {
+ 		if (group_next(xdf, &g))
+ 			break;
+ 		if (group_next(xdfo, &go))
+-			BUG("group sync broken moving to next group");
++			XDL_BUG(-1, "group sync broken moving to next group");
+ 	}
+ 
+ 	if (!group_next(xdfo, &go))
+-		BUG("group sync broken at end of file");
++		XDL_BUG(-1, "group sync broken at end of file");
+ 
+ 	return 0;
+ }
+@@ -1007,7 +1008,7 @@ void xdl_free_script(xdchange_t *xscr) {
+ 	}
+ }
+ 
+-static int xdl_call_hunk_func(xdfenv_t *xe UNUSED, xdchange_t *xscr, xdemitcb_t *ecb,
++static int xdl_call_hunk_func(xdfenv_t *xe XDL_UNUSED, xdchange_t *xscr, xdemitcb_t *ecb,
+ 			      xdemitconf_t const *xecfg)
+ {
+ 	xdchange_t *xch, *xche;
+@@ -1046,11 +1047,11 @@ static void xdl_mark_ignorable_lines(xdchange_t *xscr, xdfenv_t *xe, long flags)
+ }
+ 
+ static int record_matches_regex(xrecord_t *rec, xpparam_t const *xpp) {
+-	regmatch_t regmatch;
++	xdl_regmatch_t regmatch;
+ 	size_t i;
+ 
+ 	for (i = 0; i < xpp->ignore_regex_nr; i++)
+-		if (!regexec_buf(xpp->ignore_regex[i], (const char *)rec->ptr, rec->size, 1,
++		if (!xdl_regexec_buf(xpp->ignore_regex[i], (const char *)rec->ptr, rec->size, 1,
+ 				 &regmatch, 0))
+ 			return 1;
+ 
+diff --git a/xemit.c b/xemit.c
+index 7cd9cf0..7a8b4b1 100644
+--- a/xemit.c
++++ b/xemit.c
+@@ -35,7 +35,7 @@ static int xdl_emit_record(xdfile_t *xdf, long ri, char const *pre, xdemitcb_t *
+ 
+ static long saturating_add(long a, long b)
+ {
+-	return signed_add_overflows(a, b) ? LONG_MAX : a + b;
++	return xdl_signed_add_overflows(a, b) ? LONG_MAX : a + b;
+ }
+ 
+ /*
+@@ -51,9 +51,9 @@ xdchange_t *xdl_get_hunk(xdchange_t **xscr, xdemitconf_t const *xecfg)
+ 	long ignored = 0; /* number of ignored blank lines */
+ 
+ 	if (xecfg->ctxlen < 0)
+-		BUG("negative context length: %ld", xecfg->ctxlen);
++		XDL_BUG(NULL, "negative context length: %ld", xecfg->ctxlen);
+ 	if (xecfg->interhunkctxlen < 0)
+-		BUG("negative inter-hunk context length: %ld", xecfg->interhunkctxlen);
++		XDL_BUG(NULL, "negative inter-hunk context length: %ld", xecfg->interhunkctxlen);
+ 
+ 	max_common = saturating_add(saturating_add(xecfg->ctxlen,
+ 						   xecfg->ctxlen),
+diff --git a/xinclude.h b/xinclude.h
+index a4285ac..cbbdc30 100644
+--- a/xinclude.h
++++ b/xinclude.h
+@@ -23,7 +23,6 @@
+ #if !defined(XINCLUDE_H)
+ #define XINCLUDE_H
+ 
+-#include "git-compat-util.h"
+ #include "xmacros.h"
+ #include "xdiff.h"
+ #include "xtypes.h"
+diff --git a/xmerge.c b/xmerge.c
+index f3fe672..7286a23 100644
+--- a/xmerge.c
++++ b/xmerge.c
+@@ -88,7 +88,7 @@ static int xdl_cleanup_merge(xdmerge_t *c)
+ 		if (c->mode == 0)
+ 			count++;
+ 		next_c = c->next;
+-		free(c);
++		xdl_free(c);
+ 	}
+ 	return count;
+ }
+@@ -119,21 +119,30 @@ static size_t xdl_recs_copy_0(int use_orig, xdfenv_t *xe, int i, int count, int
+ 	if (count < 1)
+ 		return 0;
+ 
+-	for (i = 0; i < count; size = st_add(size, recs[i++].size))
++	for (i = 0; i < count; i++) {
+ 		if (dest)
+ 			memcpy(dest + size, recs[i].ptr, recs[i].size);
++
++		if (xdl_st_add_overflow(size, recs[i].size, &size))
++			return SIZE_MAX;
++	}
++
+ 	if (add_nl) {
+ 		i = (int)recs[count - 1].size;
+ 		if (i == 0 || recs[count - 1].ptr[i - 1] != '\n') {
+ 			if (needs_cr) {
+ 				if (dest)
+ 					dest[size] = '\r';
+-				size = st_add(size, 1);
++
++				if (xdl_st_add_overflow(size, 1, &size))
++					return SIZE_MAX;
+ 			}
+ 
+ 			if (dest)
+ 				dest[size] = '\n';
+-			size = st_add(size, 1);
++
++			if (xdl_st_add_overflow(size, 1, &size))
++				return SIZE_MAX;
+ 		}
+ 	}
+ 	return size;
+@@ -208,11 +217,13 @@ static size_t fill_conflict_hunk(xdfenv_t *xe1, const char *name1,
+ 		marker_size = DEFAULT_CONFLICT_MARKER_SIZE;
+ 
+ 	/* Before conflicting part */
+-	size = st_add(size, xdl_recs_copy(xe1, i, m->i1 - i, 0, 0,
+-					  dest ? dest + size : NULL));
++	if (xdl_st_add_overflow(size, xdl_recs_copy(xe1, i, m->i1 - i, 0, 0,
++				  dest ? dest + size : NULL), &size))
++		return SIZE_MAX;
+ 
+ 	if (!dest) {
+-		size = st_add5(size, marker_size, 1, needs_cr, marker1_size);
++		if (xdl_st_add5_overflow(size, marker_size, 1, needs_cr, marker1_size, &size))
++			return SIZE_MAX;
+ 	} else {
+ 		memset(dest + size, '<', marker_size);
+ 		size += marker_size;
+@@ -227,13 +238,15 @@ static size_t fill_conflict_hunk(xdfenv_t *xe1, const char *name1,
+ 	}
+ 
+ 	/* Postimage from side #1 */
+-	size = st_add(size, xdl_recs_copy(xe1, m->i1, m->chg1, needs_cr, 1,
+-					  dest ? dest + size : NULL));
++	if (xdl_st_add_overflow(size, xdl_recs_copy(xe1, m->i1, m->chg1, needs_cr, 1,
++				  dest ? dest + size : NULL), &size))
++		return SIZE_MAX;
+ 
+ 	if (style == XDL_MERGE_DIFF3 || style == XDL_MERGE_ZEALOUS_DIFF3) {
+ 		/* Shared preimage */
+ 		if (!dest) {
+-			size = st_add5(size, marker_size, 1, needs_cr, marker3_size);
++			if (xdl_st_add5_overflow(size, marker_size, 1, needs_cr, marker3_size, &size))
++				return SIZE_MAX;
+ 		} else {
+ 			memset(dest + size, '|', marker_size);
+ 			size += marker_size;
+@@ -246,12 +259,15 @@ static size_t fill_conflict_hunk(xdfenv_t *xe1, const char *name1,
+ 				dest[size++] = '\r';
+ 			dest[size++] = '\n';
+ 		}
+-		size = st_add(size, xdl_orig_copy(xe1, m->i0, m->chg0, needs_cr, 1,
+-						  dest ? dest + size : NULL));
++
++		if (xdl_st_add_overflow(size, xdl_orig_copy(xe1, m->i0, m->chg0, needs_cr, 1,
++					  dest ? dest + size : NULL), &size))
++			return SIZE_MAX;
+ 	}
+ 
+ 	if (!dest) {
+-		size = st_add4(size, marker_size, 1, needs_cr);
++		if (xdl_st_add4_overflow(size, marker_size, 1, needs_cr, &size))
++			return SIZE_MAX;
+ 	} else {
+ 		memset(dest + size, '=', marker_size);
+ 		size += marker_size;
+@@ -261,10 +277,13 @@ static size_t fill_conflict_hunk(xdfenv_t *xe1, const char *name1,
+ 	}
+ 
+ 	/* Postimage from side #2 */
+-	size = st_add(size, xdl_recs_copy(xe2, m->i2, m->chg2, needs_cr, 1,
+-					  dest ? dest + size : NULL));
++	if (xdl_st_add_overflow(size, xdl_recs_copy(xe2, m->i2, m->chg2, needs_cr, 1,
++			  dest ? dest + size : NULL), &size))
++		return SIZE_MAX;
++
+ 	if (!dest) {
+-		size = st_add5(size, marker_size, 1, needs_cr, marker2_size);
++		if (xdl_st_add5_overflow(size, marker_size, 1, needs_cr, marker2_size, &size))
++			return SIZE_MAX;
+ 	} else {
+ 		memset(dest + size, '>', marker_size);
+ 		size += marker_size;
+@@ -294,32 +313,46 @@ static size_t xdl_fill_merge_buffer(xdfenv_t *xe1, const char *name1,
+ 		if (favor && !m->mode)
+ 			m->mode = favor;
+ 
+-		if (m->mode == 0)
++		if (m->mode == 0) {
+ 			size = fill_conflict_hunk(xe1, name1, xe2, name2,
+ 						  ancestor_name,
+ 						  size, i, style, m, dest,
+ 						  marker_size);
+-		else if (m->mode & 3) {
++
++			if (size > LONG_MAX)
++				return SIZE_MAX;
++		} else if (m->mode & 3) {
+ 			/* Before conflicting part */
+-			size = st_add(size, xdl_recs_copy(xe1, i, m->i1 - i, 0, 0,
+-							  dest ? dest + size : NULL));
++			if (xdl_st_add_overflow(size,
++					xdl_recs_copy(xe1, i, m->i1 - i, 0, 0,
++					dest ? dest + size : NULL), &size))
++				return SIZE_MAX;
++
+ 			/* Postimage from side #1 */
+ 			if (m->mode & 1) {
+ 				int needs_cr = is_cr_needed(xe1, xe2, m);
+ 
+-				size = st_add(size, xdl_recs_copy(xe1, m->i1, m->chg1, needs_cr, (m->mode & 2),
+-								  dest ? dest + size : NULL));
++				if (xdl_st_add_overflow(size,
++						xdl_recs_copy(xe1, m->i1, m->chg1, needs_cr, (m->mode & 2),
++						dest ? dest + size : NULL), &size))
++					return SIZE_MAX;
+ 			}
+ 			/* Postimage from side #2 */
+-			if (m->mode & 2)
+-				size = st_add(size, xdl_recs_copy(xe2, m->i2, m->chg2, 0, 0,
+-								  dest ? dest + size : NULL));
++			if (m->mode & 2) {
++				if (xdl_st_add_overflow(size,
++						xdl_recs_copy(xe2, m->i2, m->chg2, 0, 0,
++						dest ? dest + size : NULL), &size))
++					return SIZE_MAX;
++			}
+ 		} else
+ 			continue;
+ 		i = m->i1 + m->chg1;
+ 	}
+-	size = st_add(size, xdl_recs_copy(xe1, i, xe1->xdf2.nrec - i, 0, 0,
+-					  dest ? dest + size : NULL));
++
++	if (xdl_st_add_overflow(size, xdl_recs_copy(xe1, i, xe1->xdf2.nrec - i, 0, 0,
++			dest ? dest + size : NULL), &size))
++		return SIZE_MAX;
++
+ 	return size;
+ }
+ 
+@@ -457,7 +490,7 @@ static void xdl_merge_two_conflicts(xdmerge_t *m)
+ 	m->chg1 = next_m->i1 + next_m->chg1 - m->i1;
+ 	m->chg2 = next_m->i2 + next_m->chg2 - m->i2;
+ 	m->next = next_m->next;
+-	free(next_m);
++	xdl_free(next_m);
+ }
+ 
+ /*
+@@ -714,19 +747,23 @@ int xdl_merge(mmfile_t *orig, mmfile_t *mf1, mmfile_t *mf2,
+ 		goto out;
+ 
+ 	if (!xscr1) {
+-		result->ptr = xdl_malloc(mf2->size);
+-		if (!result->ptr)
+-			goto out;
++		if (mf2->size) {
++			result->ptr = xdl_malloc(mf2->size);
++			if (!result->ptr)
++				goto out;
++			memcpy(result->ptr, mf2->ptr, mf2->size);
++			result->size = mf2->size;
++		}
+ 		status = 0;
+-		memcpy(result->ptr, mf2->ptr, mf2->size);
+-		result->size = mf2->size;
+ 	} else if (!xscr2) {
+-		result->ptr = xdl_malloc(mf1->size);
+-		if (!result->ptr)
+-			goto out;
++		if (mf1->size) {
++			result->ptr = xdl_malloc(mf1->size);
++			if (!result->ptr)
++				goto out;
++			memcpy(result->ptr, mf1->ptr, mf1->size);
++			result->size = mf1->size;
++		}
+ 		status = 0;
+-		memcpy(result->ptr, mf1->ptr, mf1->size);
+-		result->size = mf1->size;
+ 	} else {
+ 		status = xdl_do_merge(&xe1, xscr1,
+ 				      &xe2, xscr2,
+diff --git a/xprepare.c b/xprepare.c
+index 11bada2..8969215 100644
+--- a/xprepare.c
++++ b/xprepare.c
+@@ -191,7 +191,7 @@ void xdl_free_env(xdfenv_t *xe) {
+ }
+ 
+ 
+-static bool xdl_clean_mmatch(uint8_t const *action, ptrdiff_t i, ptrdiff_t len) {
++static int xdl_clean_mmatch(bool *clean, uint8_t const *action, ptrdiff_t i, ptrdiff_t len) {
+ 	ptrdiff_t r, rdis0, rpdis0, rdis1, rpdis1;
+ 	ptrdiff_t s = 0, e = len - 1;
+ 
+@@ -222,7 +222,7 @@ static bool xdl_clean_mmatch(uint8_t const *action, ptrdiff_t i, ptrdiff_t len)
+ 		else if (action[i - r] == KEEP)
+ 			break;
+ 		else
+-			BUG("Illegal value for action[i - r]");
++			XDL_BUG(-1, "Illegal value for action[i - r]");
+ 	}
+ 	/*
+ 	 * If the run before the line 'i' found only multimatch lines,
+@@ -231,8 +231,11 @@ static bool xdl_clean_mmatch(uint8_t const *action, ptrdiff_t i, ptrdiff_t len)
+ 	 * they appear in the middle of runs with nomatch lines
+ 	 * (action[j] == DISCARD).
+ 	 */
+-	if (rdis0 == 0)
++	if (rdis0 == 0) {
++		*clean = false;
+ 		return 0;
++	}
++
+ 	for (r = 1, rdis1 = 0, rpdis1 = 1; (i + r) <= e; r++) {
+ 		if (action[i + r] == DISCARD)
+ 			rdis1++;
+@@ -241,19 +244,23 @@ static bool xdl_clean_mmatch(uint8_t const *action, ptrdiff_t i, ptrdiff_t len)
+ 		else if (action[i + r] == KEEP)
+ 			break;
+ 		else
+-			BUG("Illegal value for action[i + r]");
++			XDL_BUG(-1, "Illegal value for action[i + r]");
+ 	}
+ 	/*
+ 	 * If the run after the line 'i' found only multimatch lines,
+ 	 * we return false and hence we don't make the current line (i)
+ 	 * discarded.
+ 	 */
+-	if (rdis1 == 0)
+-		return false;
++	if (rdis1 == 0) {
++		*clean = false;
++		return 0;
++	}
++
+ 	rdis1 += rdis0;
+ 	rpdis1 += rpdis0;
+ 
+-	return rpdis1 * XDL_KPDIS_RUN < (rpdis1 + rdis1);
++	*clean = rpdis1 * XDL_KPDIS_RUN < (rpdis1 + rdis1);
++	return 0;
+ }
+ 
+ 
+@@ -276,10 +283,10 @@ static int xdl_cleanup_records(xdlclassifier_t *cf, xdfile_t *xdf1, xdfile_t *xd
+ 	 * Create temporary arrays that will help us decide if
+ 	 * changed[i] should remain false, or become true.
+ 	 */
+-	if (!XDL_CALLOC_ARRAY(action1, len1) ||
+-	    !XDL_CALLOC_ARRAY(action2, len2) ||
+-	    !XDL_ALLOC_ARRAY(xdf1->reference_index, len1) ||
+-	    !XDL_ALLOC_ARRAY(xdf2->reference_index, len2))
++	if ((len1 && !XDL_CALLOC_ARRAY(action1, len1)) ||
++	    (len2 && !XDL_CALLOC_ARRAY(action2, len2)) ||
++	    (len1 && !XDL_ALLOC_ARRAY(xdf1->reference_index, len1)) ||
++	    (len2 && !XDL_ALLOC_ARRAY(xdf2->reference_index, len2)))
+ 	{
+ 		ret = -1;
+ 		goto cleanup;
+@@ -292,7 +299,7 @@ static int xdl_cleanup_records(xdlclassifier_t *cf, xdfile_t *xdf1, xdfile_t *xd
+ 		/* i.e. infinity */
+ 		mlim1 = PTRDIFF_MAX;
+ 	} else {
+-		mlim1 = xdl_bogosqrt((uint64_t)xdf1->nrec);
++		mlim1 = (ptrdiff_t)xdl_bogosqrt((uint64_t)xdf1->nrec);
+ 		if (mlim1 > XDL_MAX_EQLIMIT)
+ 			mlim1 = XDL_MAX_EQLIMIT;
+ 	}
+@@ -312,7 +319,7 @@ static int xdl_cleanup_records(xdlclassifier_t *cf, xdfile_t *xdf1, xdfile_t *xd
+ 		/* i.e. infinity */
+ 		mlim2 = PTRDIFF_MAX;
+ 	} else {
+-		mlim2 = xdl_bogosqrt((uint64_t)xdf2->nrec);
++		mlim2 = (ptrdiff_t)xdl_bogosqrt((uint64_t)xdf2->nrec);
+ 		if (mlim2 > XDL_MAX_EQLIMIT)
+ 			mlim2 = XDL_MAX_EQLIMIT;
+ 	}
+@@ -337,10 +344,12 @@ static int xdl_cleanup_records(xdlclassifier_t *cf, xdfile_t *xdf1, xdfile_t *xd
+ 		uint8_t action = action1[i];
+ 
+ 		if (action == INVESTIGATE) {
+-			if (!xdl_clean_mmatch(action1, i, len1))
+-				action = KEEP;
+-			else
+-				action = DISCARD;
++			bool clean;
++
++			if (xdl_clean_mmatch(&clean, action1, i, len1) < 0)
++				return -1;
++
++			action = !clean ? KEEP : DISCARD;
+ 		}
+ 
+ 		if (action == KEEP) {
+@@ -349,7 +358,7 @@ static int xdl_cleanup_records(xdlclassifier_t *cf, xdfile_t *xdf1, xdfile_t *xd
+ 		} else if (action == DISCARD) {
+ 			xdf1->changed[i + off] = true;
+ 		} else {
+-			BUG("Illegal state for action");
++			XDL_BUG(-1, "Illegal state for action");
+ 		}
+ 	}
+ 
+@@ -358,10 +367,12 @@ static int xdl_cleanup_records(xdlclassifier_t *cf, xdfile_t *xdf1, xdfile_t *xd
+ 		uint8_t action = action2[i];
+ 
+ 		if (action == INVESTIGATE) {
+-			if (!xdl_clean_mmatch(action2, i, len2))
+-				action = KEEP;
+-			else
+-				action = DISCARD;
++			bool clean;
++
++			if (xdl_clean_mmatch(&clean, action2, i, len2) < 0)
++				return -1;
++
++			action = !clean ? KEEP : DISCARD;
+ 		}
+ 
+ 		if (action == KEEP) {
+@@ -370,7 +381,7 @@ static int xdl_cleanup_records(xdlclassifier_t *cf, xdfile_t *xdf1, xdfile_t *xd
+ 		} else if (action == DISCARD) {
+ 			xdf2->changed[i + off] = true;
+ 		} else {
+-			BUG("Illegal state for action");
++			XDL_BUG(-1, "Illegal state for action");
+ 		}
+ 	}
+ 
