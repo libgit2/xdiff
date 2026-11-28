@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 /* Work around C90-conformance issues */
 #if !defined(__STDC_VERSION__) || (__STDC_VERSION__ < 199901L)
@@ -45,7 +46,7 @@
 #define xdl_free(ptr) free(ptr)
 #define xdl_realloc(ptr, x) realloc(ptr, x)
 
-#define XDL_BUG(n, ...) do { fprintf(stderr, "fatal: " __VA_ARGS__); exit(128); } while(0)
+#define XDL_BUG(n, ...) do { fprintf(stderr, "fatal: " __VA_ARGS__); return n; } while(0)
 
 static inline bool xdl_signed_add_overflows(long a, long b)
 {

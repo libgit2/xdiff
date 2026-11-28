@@ -123,9 +123,9 @@ static size_t xdl_recs_copy_0(int use_orig, xdfenv_t *xe, int i, int count, int 
 		if (dest)
 			memcpy(dest + size, recs[i].ptr, recs[i].size);
 
-        if (xdl_st_add_overflow(size, recs[i].size, &size))
-            return SIZE_MAX;
-    }
+		if (xdl_st_add_overflow(size, recs[i].size, &size))
+			return SIZE_MAX;
+	}
 
 	if (add_nl) {
 		i = (int)recs[count - 1].size;
@@ -134,15 +134,15 @@ static size_t xdl_recs_copy_0(int use_orig, xdfenv_t *xe, int i, int count, int 
 				if (dest)
 					dest[size] = '\r';
 
-                if (xdl_st_add_overflow(size, 1, &size))
-                    return SIZE_MAX;
+				if (xdl_st_add_overflow(size, 1, &size))
+					return SIZE_MAX;
 			}
 
 			if (dest)
 				dest[size] = '\n';
 
-            if (xdl_st_add_overflow(size, 1, &size))
-                return SIZE_MAX;
+			if (xdl_st_add_overflow(size, 1, &size))
+				return SIZE_MAX;
 		}
 	}
 	return size;
@@ -217,13 +217,13 @@ static size_t fill_conflict_hunk(xdfenv_t *xe1, const char *name1,
 		marker_size = DEFAULT_CONFLICT_MARKER_SIZE;
 
 	/* Before conflicting part */
-    if (xdl_st_add_overflow(size, xdl_recs_copy(xe1, i, m->i1 - i, 0, 0,
-					  dest ? dest + size : NULL), &size))
-        return SIZE_MAX;
+	if (xdl_st_add_overflow(size, xdl_recs_copy(xe1, i, m->i1 - i, 0, 0,
+				  dest ? dest + size : NULL), &size))
+		return SIZE_MAX;
 
 	if (!dest) {
-        if (xdl_st_add5_overflow(size, marker_size, 1, needs_cr, marker1_size, &size))
-            return SIZE_MAX;
+		if (xdl_st_add5_overflow(size, marker_size, 1, needs_cr, marker1_size, &size))
+			return SIZE_MAX;
 	} else {
 		memset(dest + size, '<', marker_size);
 		size += marker_size;
@@ -238,15 +238,15 @@ static size_t fill_conflict_hunk(xdfenv_t *xe1, const char *name1,
 	}
 
 	/* Postimage from side #1 */
-    if (xdl_st_add_overflow(size, xdl_recs_copy(xe1, m->i1, m->chg1, needs_cr, 1,
-					  dest ? dest + size : NULL), &size))
-        return SIZE_MAX;
+	if (xdl_st_add_overflow(size, xdl_recs_copy(xe1, m->i1, m->chg1, needs_cr, 1,
+				  dest ? dest + size : NULL), &size))
+		return SIZE_MAX;
 
 	if (style == XDL_MERGE_DIFF3 || style == XDL_MERGE_ZEALOUS_DIFF3) {
 		/* Shared preimage */
 		if (!dest) {
 			if (xdl_st_add5_overflow(size, marker_size, 1, needs_cr, marker3_size, &size))
-                return SIZE_MAX;
+				return SIZE_MAX;
 		} else {
 			memset(dest + size, '|', marker_size);
 			size += marker_size;
@@ -260,15 +260,14 @@ static size_t fill_conflict_hunk(xdfenv_t *xe1, const char *name1,
 			dest[size++] = '\n';
 		}
 
-        if (xdl_st_add_overflow(size,
-                xdl_orig_copy(xe1, m->i0, m->chg0, needs_cr, 1,
-				    dest ? dest + size : NULL), &size))
-            return SIZE_MAX;
+		if (xdl_st_add_overflow(size, xdl_orig_copy(xe1, m->i0, m->chg0, needs_cr, 1,
+					  dest ? dest + size : NULL), &size))
+			return SIZE_MAX;
 	}
 
 	if (!dest) {
 		if (xdl_st_add4_overflow(size, marker_size, 1, needs_cr, &size))
-            return SIZE_MAX;
+			return SIZE_MAX;
 	} else {
 		memset(dest + size, '=', marker_size);
 		size += marker_size;
@@ -278,14 +277,13 @@ static size_t fill_conflict_hunk(xdfenv_t *xe1, const char *name1,
 	}
 
 	/* Postimage from side #2 */
-    if (xdl_st_add_overflow(size,
-            xdl_recs_copy(xe2, m->i2, m->chg2, needs_cr, 1,
-                dest ? dest + size : NULL), &size))
-        return SIZE_MAX;
+	if (xdl_st_add_overflow(size, xdl_recs_copy(xe2, m->i2, m->chg2, needs_cr, 1,
+			  dest ? dest + size : NULL), &size))
+		return SIZE_MAX;
 
 	if (!dest) {
-        if (xdl_st_add5_overflow(size, marker_size, 1, needs_cr, marker2_size, &size))
-            return SIZE_MAX;
+		if (xdl_st_add5_overflow(size, marker_size, 1, needs_cr, marker2_size, &size))
+			return SIZE_MAX;
 	} else {
 		memset(dest + size, '>', marker_size);
 		size += marker_size;
@@ -321,40 +319,39 @@ static size_t xdl_fill_merge_buffer(xdfenv_t *xe1, const char *name1,
 						  size, i, style, m, dest,
 						  marker_size);
 
-            if (size > LONG_MAX)
-                return SIZE_MAX;
+			if (size > LONG_MAX)
+				return SIZE_MAX;
 		} else if (m->mode & 3) {
 			/* Before conflicting part */
-            if (xdl_st_add_overflow(size, 
-			        xdl_recs_copy(xe1, i, m->i1 - i, 0, 0,
-							  dest ? dest + size : NULL), &size))
-                return SIZE_MAX;
+			if (xdl_st_add_overflow(size,
+					xdl_recs_copy(xe1, i, m->i1 - i, 0, 0,
+					dest ? dest + size : NULL), &size))
+				return SIZE_MAX;
 
 			/* Postimage from side #1 */
 			if (m->mode & 1) {
 				int needs_cr = is_cr_needed(xe1, xe2, m);
 
-                if (xdl_st_add_overflow(size, 
-				        xdl_recs_copy(xe1, m->i1, m->chg1, needs_cr, (m->mode & 2),
-				           dest ? dest + size : NULL), &size))
-                    return SIZE_MAX;
+				if (xdl_st_add_overflow(size,
+						xdl_recs_copy(xe1, m->i1, m->chg1, needs_cr, (m->mode & 2),
+						dest ? dest + size : NULL), &size))
+					return SIZE_MAX;
 			}
 			/* Postimage from side #2 */
 			if (m->mode & 2) {
-                if (xdl_st_add_overflow(size,
-				        xdl_recs_copy(xe2, m->i2, m->chg2, 0, 0,
-						    dest ? dest + size : NULL), &size))
-                    return SIZE_MAX;
-            }
+				if (xdl_st_add_overflow(size,
+						xdl_recs_copy(xe2, m->i2, m->chg2, 0, 0,
+						dest ? dest + size : NULL), &size))
+					return SIZE_MAX;
+			}
 		} else
 			continue;
 		i = m->i1 + m->chg1;
 	}
 
-    if (xdl_st_add_overflow(size,
-	        xdl_recs_copy(xe1, i, xe1->xdf2.nrec - i, 0, 0,
-					  dest ? dest + size : NULL), &size))
-        return SIZE_MAX;
+	if (xdl_st_add_overflow(size, xdl_recs_copy(xe1, i, xe1->xdf2.nrec - i, 0, 0,
+			dest ? dest + size : NULL), &size))
+		return SIZE_MAX;
 
 	return size;
 }

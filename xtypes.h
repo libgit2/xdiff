@@ -23,8 +23,7 @@
 #if !defined(XTYPES_H)
 #define XTYPES_H
 
-#include <stddef.h>
-#include <stdbool.h>
+
 
 typedef struct s_chanode {
 	struct s_chanode *next;
